@@ -2,13 +2,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { content, menus as menuApi } from '../../api/client';
 import toast from 'react-hot-toast';
+import ConfirmDialog from '../ui/ConfirmDialog';
 
 const BASE = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
 
 export default function GalleryAdmin() {
-  const [items,   setItems]   = useState([]);
-  const [menus,   setMenus]   = useState([]);
-  const [loading, setLoading] = useState(true);
+   const [items,      setItems]      = useState([]);
+  const [menus,      setMenus]      = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [confirmDel, setConfirmDel] = useState(null);
   const [showForm,setShowForm]= useState(false);
   const [uploading,setUploading]=useState(false);
   const [form, setForm]       = useState({ menu_id: '', title: '', category: '' });
@@ -50,10 +52,10 @@ export default function GalleryAdmin() {
     } finally { setUploading(false); }
   };
 
-  const handleDelete = async id => {
-    if (!window.confirm('Delete this gallery item?')) return;
-    try { await content.deleteGallery(id); toast.success('Deleted'); load(); }
+ const handleDelete = async () => {
+    try { await content.deleteGallery(confirmDel.id); toast.success('Deleted'); load(); }
     catch { toast.error('Delete failed'); }
+    finally { setConfirmDel(null); }
   };
 
   return (
@@ -140,13 +142,22 @@ export default function GalleryAdmin() {
                 <p style={{ fontSize:12,fontWeight:600,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis' }}>{item.title}</p>
                 {item.category && <span className="badge badge-gray" style={{ fontSize:10,marginTop:3 }}>{item.category}</span>}
               </div>
-              <button onClick={() => handleDelete(item.id)}
+              <button onClick={() => setConfirmDel({ id:item.id, title:item.title||'this item' })}
                 style={{ position:'absolute',top:6,right:6,background:'rgba(0,0,0,.6)',color:'#fff',
                   border:'none',borderRadius:6,padding:'3px 7px',cursor:'pointer',fontSize:12 }}>🗑</button>
             </div>
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDel}
+        title="Delete Gallery Item"
+        message={`Permanently delete "${confirmDel?.title}"? This cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDel(null)}
+      />
     </div>
   );
 }

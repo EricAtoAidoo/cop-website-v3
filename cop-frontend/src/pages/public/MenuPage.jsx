@@ -5,17 +5,163 @@ import { menus as menuApi } from '../../api/client';
 
 const BASE = import.meta.env.VITE_API_URL?.replace('/api','') || 'http://localhost:5000';
 
+/* ── GallerySection — defined here so MenuPage can use it ── */
+function GallerySection({ gallery, BASE, tab }) {
+  const [lightbox, setLightbox] = React.useState(null);
+
+  return (
+    <>
+      <div style={{ marginBottom: 56 }}>
+        {tab==='all' && <h2 style={{ fontFamily:'var(--font-head)',fontSize:24,marginBottom:24 }}>🖼️ Gallery</h2>}
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:16 }}>
+          {gallery.map(g => (
+            <div key={g.id}
+              onClick={() => setLightbox({ url:`${BASE}${g.file_url}`, type:g.file_type, title:g.title })}
+              style={{ borderRadius:10, overflow:'hidden', background:'#000', cursor:'pointer',
+                position:'relative', boxShadow:'0 2px 12px rgba(0,0,0,0.12)', transition:'transform .2s, box-shadow .2s' }}
+              onMouseEnter={e=>{ e.currentTarget.style.transform='scale(1.02)'; e.currentTarget.style.boxShadow='0 8px 28px rgba(0,0,0,0.22)'; }}
+              onMouseLeave={e=>{ e.currentTarget.style.transform='scale(1)'; e.currentTarget.style.boxShadow='0 2px 12px rgba(0,0,0,0.12)'; }}
+            >
+              {g.file_type==='video'
+                ? <video src={`${BASE}${g.file_url}`} style={{ width:'100%', display:'block', maxHeight:260, objectFit:'contain', background:'#000' }} />
+                : <img src={`${BASE}${g.file_url}`} alt={g.title||''} style={{ width:'100%', display:'block', maxHeight:260, objectFit:'contain', background:'#000' }} onError={e=>{ e.target.style.display='none'; }} />
+              }
+              {g.file_type==='video' && (
+                <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', background:'rgba(0,0,0,0.25)', pointerEvents:'none' }}>
+                  <div style={{ width:52, height:52, borderRadius:'50%', background:'rgba(255,255,255,0.85)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:22 }}>▶</div>
+                </div>
+              )}
+              {g.title && (
+                <div style={{ position:'absolute', bottom:0, left:0, right:0, background:'linear-gradient(transparent,rgba(0,0,0,0.65))', padding:'24px 12px 10px', color:'#fff', fontSize:13, fontWeight:600 }}>
+                  {g.title}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {lightbox && (
+        <div onClick={() => setLightbox(null)}
+          style={{ position:'fixed', inset:0, zIndex:2000, background:'rgba(0,0,0,0.92)', display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', padding:20 }}>
+          <button onClick={() => setLightbox(null)}
+            style={{ position:'fixed', top:20, right:24, background:'rgba(255,255,255,0.15)', border:'none', color:'#fff', fontSize:22, width:44, height:44, borderRadius:'50%', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}>✕</button>
+          {lightbox.type==='video'
+            ? <video src={lightbox.url} controls autoPlay onClick={e=>e.stopPropagation()} style={{ maxWidth:'92vw', maxHeight:'82vh', borderRadius:10, outline:'none' }} />
+            : <img src={lightbox.url} alt={lightbox.title||''} onClick={e=>e.stopPropagation()} style={{ maxWidth:'92vw', maxHeight:'82vh', objectFit:'contain', borderRadius:10, display:'block' }} />
+          }
+          {lightbox.title && <p style={{ color:'rgba(255,255,255,0.8)', marginTop:14, fontSize:14, fontWeight:600 }}>{lightbox.title}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── Public-site global styles: hide editor-only UI ── */
+const PUBLIC_STYLE = `
+  [data-del-card]          { display:none !important; }
+  [data-card]              { pointer-events:none; }
+  [data-card] a,
+  [data-card] button       { pointer-events:auto; }
+  [data-card-body]:empty:before { content:none !important; }
+`;
+
+function PagesTabView({ pages, BASE, isOverview }) {
+  const [activePage, setActivePage] = React.useState(0);
+
+  if (isOverview) {
+    // In overview (all tab) — show all pages stacked as before
+    return (
+      <div style={{ marginBottom:56 }}>
+        <h2 style={{ fontFamily:'var(--font-head)', fontSize:24, marginBottom:24, color:'var(--black)' }}>📄 Pages</h2>
+        {pages.map(p => (
+          <div key={p.id} className="card" style={{ padding:32, marginBottom:20 }}>
+            {p.cover_url && <img src={`${BASE}${p.cover_url}`} alt={p.title} style={{ width:'100%',maxHeight:300,objectFit:'cover',borderRadius:8,marginBottom:20 }} />}
+            <h2 style={{ fontFamily:'var(--font-head)', fontSize:24, marginBottom:16 }}>{p.title}</h2>
+            {p.content && <div className="rich-content" dangerouslySetInnerHTML={{ __html:p.content }} style={{ lineHeight:1.8, color:'var(--gray-800)', fontSize: p.font_size || 15 }} />}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // In Pages tab — show individual page tabs
+  const page = pages[activePage];
+  return (
+    <div style={{ marginBottom:56 }}>
+      {/* Page tabs */}
+      {pages.length > 1 && (
+        <div style={{ display:'flex', gap:4, flexWrap:'wrap', marginBottom:24,
+          borderBottom:'2px solid var(--gray-200)', paddingBottom:0 }}>
+          {pages.map((p, i) => (
+            <button key={p.id} onClick={() => setActivePage(i)}
+              style={{
+                padding:'10px 20px', border:'none', cursor:'pointer',
+                background:'none', fontSize:14, fontWeight: i===activePage ? 700 : 400,
+                color: i===activePage ? 'var(--blue)' : 'var(--gray-600)',
+                borderBottom: i===activePage ? '3px solid var(--blue)' : '3px solid transparent',
+                marginBottom:-2, borderRadius:0, transition:'all .2s',
+              }}>
+              {p.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Active page content */}
+      {page && (
+        <div className="card" style={{ padding:32 }}>
+          {page.cover_url && (
+            <img src={`${BASE}${page.cover_url}`} alt={page.title}
+              style={{ width:'100%', maxHeight:300, objectFit:'cover', borderRadius:8, marginBottom:20 }} />
+          )}
+          <h2 style={{ fontFamily:'var(--font-head)', fontSize:26, marginBottom:20, color:'var(--blue)' }}>
+            {page.title}
+          </h2>
+          {page.content && (
+            <div className="rich-content" dangerouslySetInnerHTML={{ __html:page.content }}
+              style={{ lineHeight:1.8, color:'var(--gray-800)', fontSize: page.font_size || 15 }} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MenuPage() {
   const { slug } = useParams();
-  const [data, setData]     = useState(null);
-  const [tab,  setTab]      = useState('all');
-  const [loading,setLoading]= useState(true);
+  const [data,    setData]    = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // ── Persist active tab in URL hash so refresh restores it ──
+  const getHashTab = () => window.location.hash.replace('#', '') || 'all';
+  const [tab, setTab] = useState(getHashTab);
+
+  const changeTab = key => {
+    setTab(key);
+    // Replace so back-button doesn't cycle through every tab click
+    window.history.replaceState(null, '', `${window.location.pathname}#${key}`);
+  };
+
+  // Sync tab on browser back/forward navigation
+  useEffect(() => {
+    const onPop = () => setTab(getHashTab());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   useEffect(() => {
-    setLoading(true);
-    menuApi.getSlug(slug)
-      .then(r => { setData(r.data); setLoading(false); })
-      .catch(() => setLoading(false));
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const r = await menuApi.getSlug(slug);
+        if (!cancelled) { setData(r.data); setTab(getHashTab()); setLoading(false); }
+      } catch {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [slug]);
 
   if (loading) return (
@@ -32,7 +178,8 @@ export default function MenuPage() {
     </div>
   );
 
-  const { menu, pages, announcements, events, sermons, gallery, documents, articles, media } = data;
+  const { menu, announcements, events, sermons, gallery, documents, articles } = data;
+  const pages = [...(data.pages||[])].sort((a,b) => (a.sort_order||99) - (b.sort_order||99));
 
   // Determine which tabs to show
   const tabs = [
@@ -48,6 +195,9 @@ export default function MenuPage() {
 
   return (
     <>
+      {/* Hide editor-only UI (delete buttons etc.) on public site */}
+      <style>{PUBLIC_STYLE}</style>
+
       {/* Page hero */}
       <div className="page-hero">
         <div className="section-label">{menu.icon && `${menu.icon} `}MENU SECTION</div>
@@ -59,7 +209,7 @@ export default function MenuPage() {
         <div style={{ background:'#fff',borderBottom:'1px solid #E5E7EB',overflowX:'auto' }}>
           <div className="container" style={{ display:'flex',gap:0 }}>
             {tabs.map(t => (
-              <button key={t.key} onClick={() => setTab(t.key)}
+              <button key={t.key} onClick={() => changeTab(t.key)}
                 style={{ padding:'14px 20px',border:'none',background:'none',fontSize:14,fontWeight:600,
                   cursor:'pointer',borderBottom:`2px solid ${tab===t.key?'var(--red)':'transparent'}`,
                   color: tab===t.key?'var(--red)':'var(--gray-600)',whiteSpace:'nowrap',transition:'all .2s' }}>
@@ -75,17 +225,7 @@ export default function MenuPage() {
 
           {/* PAGES */}
           {(tab==='all'||tab==='pages') && pages?.length > 0 && (
-            <div style={{ marginBottom: 56 }}>
-              {tab==='all' && <h2 style={{ fontFamily:'var(--font-head)',fontSize:24,marginBottom:24,color:'var(--black)' }}>📄 Pages</h2>}
-              {pages.map(p => (
-                <div key={p.id} className="card" style={{ padding:32,marginBottom:20 }}>
-                  {p.cover_url && <img src={`${BASE}${p.cover_url}`} alt={p.title} style={{ width:'100%',maxHeight:300,objectFit:'cover',borderRadius:8,marginBottom:20 }} />}
-                  <h2 style={{ fontFamily:'var(--font-head)',fontSize:24,marginBottom:16 }}>{p.title}</h2>
-                  {p.content && <div className="rich-content" dangerouslySetInnerHTML={{ __html: p.content }}
-                    style={{ lineHeight:1.8,color:'var(--gray-800)' }} />}
-                </div>
-              ))}
-            </div>
+            <PagesTabView pages={pages} BASE={BASE} isOverview={tab==='all'} />
           )}
 
           {/* ANNOUNCEMENTS */}

@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { content, media as mediaApi, auth as authApi } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
-
 import FileUpload from '../ui/FileUpload';
+import ConfirmDialog from '../ui/ConfirmDialog';
 
 const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api','');
 
@@ -17,6 +17,7 @@ export function MediaLibrary() {
   const [items,   setItems]   = useState([]);
   const [filter,  setFilter]  = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirm, setConfirm] = useState(null); // { id, name }
 
   const load = () => {
     setLoading(true);
@@ -28,10 +29,10 @@ export function MediaLibrary() {
 
   useEffect(() => { load(); }, [filter]); // eslint-disable-line
 
-  const del = async id => {
-    if (!window.confirm('Delete this file permanently?')) return;
-    try { await mediaApi.delete(id); toast.success('Deleted'); load(); }
+  const del = async () => {
+    try { await mediaApi.delete(confirm.id); toast.success('Deleted'); load(); }
     catch { toast.error('Delete failed'); }
+    finally { setConfirm(null); }
   };
 
   return (
@@ -86,13 +87,21 @@ export function MediaLibrary() {
                 <div style={{display:'flex',gap:4}}>
                   <a href={`${BASE}${it.file_url}`} target="_blank" rel="noreferrer"
                     className="btn btn-ghost btn-xs">👁</a>
-                  <button className="btn btn-danger btn-xs" onClick={()=>del(it.id)}>🗑</button>
-                </div>
+                   <button className="btn btn-danger btn-xs" onClick={()=>setConfirm({ id:it.id, name:it.title||it.file_name })}>🗑</button>                </div>
               </div>
             </div>
           ))}
         </div>
-      )}
+     )}
+
+      <ConfirmDialog
+        open={!!confirm}
+        title="Delete File"
+        message={`Permanently delete "${confirm?.name}"? This cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        onConfirm={del}
+        onCancel={() => setConfirm(null)}
+      />
     </div>
   );
 }
@@ -109,6 +118,7 @@ export function UsersAdmin() {
   const [form,     setFormData] = useState({
     full_name:'', email:'', password:'', role:'admin', department:''
   });
+  const [confirmDel, setConfirmDel] = useState(null); // { id, name }
   const set = (k,v) => setFormData(f => ({...f,[k]:v}));
   const { user: currentUser } = useAuth();
   const isSuperAdmin = currentUser?.role === 'superadmin';
@@ -153,13 +163,13 @@ export function UsersAdmin() {
     } catch { toast.error('Failed to update status'); }
   };
 
-  const deleteUser = async (id, name) => {
-    if (!window.confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+  const deleteUser = async () => {
     try {
-      await content.deleteUser(id);
+      await content.deleteUser(confirmDel.id);
       toast.success('User deleted');
       load();
     } catch { toast.error('Failed to delete user'); }
+    finally { setConfirmDel(null); }
   };
 
   const filtered = users.filter(u =>
@@ -289,11 +299,13 @@ export function UsersAdmin() {
                         {isSuperAdmin ? (
                           <>
                             <button className="btn btn-ghost btn-xs"
+                              disabled={u.role === 'superadmin'}
                               onClick={()=>toggleStatus(u.id, u.is_active)}>
                               {u.is_active ? 'Disable' : 'Enable'}
                             </button>
                             <button className="btn btn-danger btn-xs"
-                              onClick={()=>deleteUser(u.id, u.full_name)}>
+                              disabled={u.role === 'superadmin'}
+                              onClick={()=>setConfirmDel({ id:u.id, name:u.full_name })}>
                               🗑 Delete
                             </button>
                           </>
@@ -311,6 +323,15 @@ export function UsersAdmin() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!confirmDel}
+        title="Delete Admin User"
+        message={`Permanently delete "${confirmDel?.name}"? This cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        onConfirm={deleteUser}
+        onCancel={() => setConfirmDel(null)}
+      />
     </div>
   );
 }

@@ -651,3 +651,7 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .admin-main { padding: 16px; }
 }
+@keyframes fadeInScale {
+  from { opacity:0; transform:scale(0.92); }
+  to   { opacity:1; transform:scale(1); }
+}

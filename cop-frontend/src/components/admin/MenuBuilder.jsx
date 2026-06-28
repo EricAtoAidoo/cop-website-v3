@@ -1,6 +1,7 @@
 // src/components/admin/MenuBuilder.js
 import React, { useState, useEffect } from 'react';
 import { menus as menuApi } from '../../api/client';
+import ConfirmDialog from '../ui/ConfirmDialog';
 import toast from 'react-hot-toast';
 
 const ICONS = ['📢','📅','🎙️','🖼️','📁','✍️','🙏','📖','🎵','🏠','⛪','👥','🌍','❤️','🎓','💒'];
@@ -71,7 +72,8 @@ export default function MenuBuilder() {
   const [menuList, setMenuList]   = useState([]);
   const [showForm, setShowForm]   = useState(false);
   const [editing, setEditing]     = useState(null);
-  const [loading, setLoading]     = useState(true);
+  const [loading,    setLoading]    = useState(true);
+  const [confirmDel, setConfirmDel] = useState(null);
 
   const load = () => {
     menuApi.getAll()
@@ -97,13 +99,13 @@ export default function MenuBuilder() {
     }
   };
 
-  const handleDelete = async (id, label) => {
-    if (!window.confirm(`Delete menu "${label}"? This will remove all linked content.`)) return;
+  const handleDelete = async () => {
     try {
-      await menuApi.delete(id);
+      await menuApi.delete(confirmDel.id);
       toast.success('Menu deleted');
       load();
     } catch { toast.error('Delete failed'); }
+    finally { setConfirmDel(null); }
   };
 
   const toggleVisible = async (menu) => {
@@ -196,7 +198,7 @@ export default function MenuBuilder() {
                         <button className="btn btn-ghost btn-xs"
                           onClick={() => { setEditing(m); setShowForm(true); }}>✏️ Edit</button>
                         <button className="btn btn-danger btn-xs"
-                          onClick={() => handleDelete(m.id, m.label)}>🗑</button>
+                          onClick={() => setConfirmDel({ id:m.id, label:m.label })}>🗑</button>
                       </div>
                     </td>
                   </tr>
@@ -208,6 +210,15 @@ export default function MenuBuilder() {
       )}
 
       {/* Info box */}
+     <ConfirmDialog
+        open={!!confirmDel}
+        title="Delete Menu"
+        message={`Delete "${confirmDel?.label}"? This will remove all linked content and cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDel(null)}
+      />
+
       <div style={{ marginTop: 24, background: '#EFF6FF', borderRadius: 10, padding: 20, border: '1px solid #BFDBFE' }}>
         <h4 style={{ color: '#1E40AF', marginBottom: 8, fontSize: 14 }}>💡 How Menu Builder works</h4>
         <ul style={{ fontSize: 13, color: '#3B82F6', lineHeight: 2, paddingLeft: 20 }}>

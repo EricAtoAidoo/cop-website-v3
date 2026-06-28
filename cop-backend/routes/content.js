@@ -35,28 +35,29 @@ router.get('/pages/all', authenticate, requireAdmin, async (req, res) => {
 
 router.post('/pages', authenticate, requireAdmin,
   upload.single('cover'), async (req, res) => {
-  const { menu_id, title, content, meta_desc, is_published } = req.body;
+  const { menu_id, title, content, meta_desc, is_published, sort_order } = req.body;
   if (!menu_id || !title) return res.status(400).json({ error: 'menu_id and title required' });
   const slug = slugify(title);
   const cover_url = req.file ? `/uploads/images/${req.file.filename}` : req.body.cover_url || null;
   const row = await queryOne(
-    `INSERT INTO pages (menu_id,title,slug,content,cover_url,meta_desc,is_published,created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [menu_id, title, slug, content||null, cover_url, meta_desc||null, is_published==='true'||is_published===true, req.user.id]
+    `INSERT INTO pages (menu_id,title,slug,content,cover_url,meta_desc,is_published,sort_order,created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [menu_id, title, slug, content||null, cover_url, meta_desc||null, is_published==='true'||is_published===true, parseInt(sort_order)||1, req.user.id]
   );
   res.status(201).json(row);
 });
 
 router.put('/pages/:id', authenticate, requireAdmin,
   upload.single('cover'), async (req, res) => {
-  const { title, content, meta_desc, is_published, menu_id } = req.body;
+ const { title, content, meta_desc, is_published, menu_id, sort_order } = req.body;
   const cover_url = req.file ? `/uploads/images/${req.file.filename}` : req.body.cover_url;
   const row = await queryOne(
     `UPDATE pages SET title=COALESCE($1,title), content=COALESCE($2,content),
      cover_url=COALESCE($3,cover_url), meta_desc=COALESCE($4,meta_desc),
-     is_published=COALESCE($5,is_published), menu_id=COALESCE($6,menu_id), updated_at=NOW()
-     WHERE id=$7 RETURNING *`,
-    [title, content, cover_url, meta_desc, is_published!=null?(is_published==='true'||is_published===true):null, menu_id||null, req.params.id]
+     is_published=COALESCE($5,is_published), menu_id=COALESCE($6,menu_id),
+     sort_order=COALESCE($7,sort_order), updated_at=NOW()
+     WHERE id=$8 RETURNING *`,
+    [title, content, cover_url, meta_desc, is_published!=null?(is_published==='true'||is_published===true):null, menu_id||null, sort_order?parseInt(sort_order):null, req.params.id]
   );
   res.json(row);
 });
@@ -422,7 +423,9 @@ router.get('/users', authenticate, requireAdmin, async (req, res) => {
   res.json(rows);
 });
 
-router.put('/users/:id/role', authenticate, requireAdmin, async (req, res) => {
+router.put('/users/:id/role', authenticate, requireSuperAdmin, async (req, res) => {
+  const target = await queryOne('SELECT role FROM users WHERE id=$1', [req.params.id]);
+  if (target?.role === 'superadmin') return res.status(403).json({ error: 'Superadmin role cannot be changed' });
   const { role } = req.body;
   if (!['superadmin','admin','member'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
   const row = await queryOne(
@@ -432,13 +435,18 @@ router.put('/users/:id/role', authenticate, requireAdmin, async (req, res) => {
   res.json(row);
 });
 
-router.patch('/users/:id/status', authenticate, requireAdmin, async (req, res) => {
+router.patch('/users/:id/status', authenticate, requireSuperAdmin, async (req, res) => {
+  const target = await queryOne('SELECT role FROM users WHERE id=$1', [req.params.id]);
+  if (target?.role === 'superadmin') return res.status(403).json({ error: 'Superadmin status cannot be changed' });
   const { is_active } = req.body;
   await query('UPDATE users SET is_active=$1,updated_at=NOW() WHERE id=$2', [is_active, req.params.id]);
   res.json({ message: 'Updated' });
 });
 
 router.delete('/users/:id', authenticate, requireSuperAdmin, async (req, res) => {
+  const target = await queryOne('SELECT role FROM users WHERE id=$1', [req.params.id]);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.role === 'superadmin') return res.status(403).json({ error: 'Superadmin accounts cannot be deleted' });
   await query('DELETE FROM users WHERE id=$1', [req.params.id]);
   res.json({ message: 'Deleted' });
 });

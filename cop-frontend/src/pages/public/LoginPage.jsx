@@ -86,6 +86,7 @@ export default function LoginPage() {
   const [err,  setErr]      = useState('');
   const [info, setInfo]     = useState('');
   const [busy, setBusy]     = useState(false);
+  const [showPw, setShowPw] = useState(false);
 
   const setF = (k,v) => setForgot(f=>({...f,[k]:v}));
 
@@ -151,9 +152,21 @@ export default function LoginPage() {
       </div>
       <div className="form-group">
         <label className="form-label">Password</label>
-        <input className="form-input" type="password" value={password}
-          onChange={e => setPassword(e.target.value)}
-          placeholder="••••••••" autoComplete="current-password" required />
+        <div style={{ position:'relative' }}>
+          <input className="form-input" type={showPw ? 'text' : 'password'} value={password}
+            onChange={e => setPassword(e.target.value)}
+            placeholder="••••••••" autoComplete="current-password" required
+            style={{ paddingRight:44, marginBottom:0 }} />
+          <button type="button" onClick={() => setShowPw(s => !s)}
+            style={{
+              position:'absolute', right:12, top:'50%', transform:'translateY(-50%)',
+              background:'none', border:'none', cursor:'pointer',
+              color:'var(--gray-400)', fontSize:18, lineHeight:1,
+              display:'flex', alignItems:'center', justifyContent:'center',
+            }}>
+            {showPw ? '🙈' : '👁️'}
+          </button>
+        </div>
       </div>
       <button type="submit" className="btn btn-primary"
         style={{ width:'100%', justifyContent:'center', padding:14, fontSize:15 }}

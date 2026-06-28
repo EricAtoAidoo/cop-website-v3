@@ -1,8 +1,9 @@
 // src/components/admin/ContentSection.js
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { content, menus as menuApi } from '../../api/client';
 import FileUpload from '../ui/FileUpload';
+import ConfirmDialog from '../ui/ConfirmDialog';
 import RichEditor from '../ui/RichEditor';
 
 /* ── helpers ─────────────────────────────────────────── */
@@ -24,8 +25,51 @@ const LABELS = {
   pages:         { singular: 'Page',          icon: '📄' },
 };
 
-function Badge({ yes, label }) {
+function Badge({ yes }) {
   return <span className={`badge ${yes ? 'badge-green' : 'badge-gray'}`}>{yes ? '✓ Published' : '○ Draft'}</span>;
+}
+
+/* ── Font size control — used inside the Page editor ── */
+const FONT_SIZES = [
+  { label:'A', size:12, title:'Small'  },
+  { label:'A', size:15, title:'Normal' },
+  { label:'A', size:18, title:'Large'  },
+  { label:'A', size:21, title:'Larger' },
+];
+
+function FontSizeBar({ fontSize, setFontSize }) {
+  return (
+    <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:8 }}>
+      <span style={{ fontSize:11, color:'var(--gray-400)', fontWeight:600, letterSpacing:.5, marginRight:4 }}>
+        TEXT SIZE
+      </span>
+      {FONT_SIZES.map((f, i) => (
+        <button
+          key={f.size}
+          type="button"
+          title={f.title}
+          onClick={() => setFontSize(f.size)}
+          style={{
+            width: 26 + i * 4, height: 26 + i * 4,
+            border: fontSize === f.size ? '2px solid var(--blue)' : '1.5px solid var(--gray-200)',
+            borderRadius: 6,
+            background: fontSize === f.size ? 'var(--blue)' : '#fff',
+            color: fontSize === f.size ? '#fff' : 'var(--gray-600)',
+            fontSize: 10 + i * 2,
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            transition: 'all .15s',
+            padding: 0,
+          }}>
+          {f.label}
+        </button>
+      ))}
+      <span style={{ fontSize:11, color:'var(--gray-400)', marginLeft:4 }}>
+        — sets default reading size on the page
+      </span>
+    </div>
+  );
 }
 
 /* ── individual form components per type ────────────────── */
@@ -178,6 +222,14 @@ function DocumentForm({ form, set, menus }) {
 }
 
 function PageForm({ form, set, menus }) {
+  const [fontSize, setFontSize] = useState(form.font_size || 15);
+
+  // Sync font_size into the form state whenever it changes
+  const handleFontSize = size => {
+    setFontSize(size);
+    set('font_size', size);
+  };
+
   return <>
     <div className="form-row">
       <div className="form-group"><label className="form-label">Page Title *</label>
@@ -188,8 +240,19 @@ function PageForm({ form, set, menus }) {
           {menus.map(m=><option key={m.id} value={m.id}>{m.icon} {m.label}</option>)}
         </select></div>
     </div>
-    <div className="form-group"><label className="form-label">Page Content</label>
-      <RichEditor value={form.content} onChange={v=>set('content',v)} /></div>
+    <div className="form-group" style={{ maxWidth:160 }}>
+      <label className="form-label">Display Order</label>
+      <input className="form-input" type="number" min={1} value={form.sort_order||1}
+        onChange={e=>set('sort_order', parseInt(e.target.value)||1)}
+        placeholder="1 = first, 2 = second…" />
+      <small style={{ color:'var(--gray-400)', fontSize:11 }}>Lower number appears first</small>
+    </div>
+    <div className="form-group">
+      <label className="form-label">Page Content</label>
+      {/* ── Font size picker — controls reader's default text size ── */}
+      <FontSizeBar fontSize={fontSize} setFontSize={handleFontSize} />
+      <RichEditor value={form.content} onChange={v=>set('content',v)} />
+    </div>
     <div className="form-group"><label className="form-label">Cover / Banner Image</label>
       <FileUpload accept="image/*" onUploaded={urls=>set('cover_url',urls[0])} label="Upload cover image" hint="JPG, PNG" />
       {form.cover_url&&<img src={`${import.meta.env.VITE_API_URL?.replace('/api','')||'http://localhost:5000'}${form.cover_url}`} alt="" style={{height:70,marginTop:6,borderRadius:6}} />}</div>
@@ -203,91 +266,6 @@ function PageForm({ form, set, menus }) {
 
 const FORM_MAP = { announcements: AnnouncementForm, events: EventForm, sermons: SermonForm, articles: ArticleForm, documents: DocumentForm, pages: PageForm };
 
-/* ADD this entire component before the MenuPage function: */
-
-function GallerySection({ gallery, BASE, tab }) {
-  const [lightbox, setLightbox] = React.useState(null); // { url, type, title }
-
-  return (
-    <>
-      <div style={{ marginBottom: 56 }}>
-        {tab==='all' && <h2 style={{ fontFamily:'var(--font-head)',fontSize:24,marginBottom:24 }}>🖼️ Gallery</h2>}
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:16 }}>
-          {gallery.map(g => (
-            <div key={g.id}
-              onClick={() => setLightbox({ url:`${BASE}${g.file_url}`, type:g.file_type, title:g.title })}
-              style={{ borderRadius:10, overflow:'hidden', background:'#000',
-                cursor:'pointer', position:'relative',
-                boxShadow:'0 2px 12px rgba(0,0,0,0.12)',
-                transition:'transform .2s, box-shadow .2s',
-              }}
-              onMouseEnter={e=>{ e.currentTarget.style.transform='scale(1.02)'; e.currentTarget.style.boxShadow='0 8px 28px rgba(0,0,0,0.22)'; }}
-              onMouseLeave={e=>{ e.currentTarget.style.transform='scale(1)'; e.currentTarget.style.boxShadow='0 2px 12px rgba(0,0,0,0.12)'; }}
-            >
-              {g.file_type==='video'
-                ? <video src={`${BASE}${g.file_url}`}
-                    style={{ width:'100%', display:'block', maxHeight:260, objectFit:'contain', background:'#000' }} />
-                : <img src={`${BASE}${g.file_url}`} alt={g.title||''}
-                    style={{ width:'100%', display:'block', maxHeight:260, objectFit:'contain', background:'#000' }}
-                    onError={e=>{ e.target.style.display='none'; }} />
-              }
-              {g.file_type==='video' && (
-                <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center',
-                  background:'rgba(0,0,0,0.25)', pointerEvents:'none' }}>
-                  <div style={{ width:52, height:52, borderRadius:'50%', background:'rgba(255,255,255,0.85)',
-                    display:'flex', alignItems:'center', justifyContent:'center', fontSize:22 }}>▶</div>
-                </div>
-              )}
-              {g.title && (
-                <div style={{ position:'absolute', bottom:0, left:0, right:0,
-                  background:'linear-gradient(transparent,rgba(0,0,0,0.65))',
-                  padding:'24px 12px 10px', color:'#fff', fontSize:13, fontWeight:600 }}>
-                  {g.title}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Lightbox */}
-      {lightbox && (
-        <div
-          onClick={() => setLightbox(null)}
-          style={{ position:'fixed', inset:0, zIndex:2000,
-            background:'rgba(0,0,0,0.92)', display:'flex',
-            alignItems:'center', justifyContent:'center',
-            flexDirection:'column', padding:20,
-          }}
-        >
-          <button
-            onClick={() => setLightbox(null)}
-            style={{ position:'fixed', top:20, right:24,
-              background:'rgba(255,255,255,0.15)', border:'none', color:'#fff',
-              fontSize:22, width:44, height:44, borderRadius:'50%', cursor:'pointer',
-              display:'flex', alignItems:'center', justifyContent:'center',
-            }}>✕</button>
-
-          {lightbox.type==='video'
-            ? <video src={lightbox.url} controls autoPlay
-                onClick={e=>e.stopPropagation()}
-                style={{ maxWidth:'92vw', maxHeight:'82vh', borderRadius:10, outline:'none' }} />
-            : <img src={lightbox.url} alt={lightbox.title||''}
-                onClick={e=>e.stopPropagation()}
-                style={{ maxWidth:'92vw', maxHeight:'82vh', objectFit:'contain', borderRadius:10, display:'block' }} />
-          }
-
-          {lightbox.title && (
-            <p style={{ color:'rgba(255,255,255,0.8)', marginTop:14, fontSize:14, fontWeight:600 }}>
-              {lightbox.title}
-            </p>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
 /* ── Main component ──────────────────────────────────────── */
 export default function ContentSection({ type }) {
   const { singular, icon } = LABELS[type];
@@ -295,7 +273,8 @@ export default function ContentSection({ type }) {
 
   const [items,   setItems]   = useState([]);
   const [menus,   setMenus]   = useState([]);
-  const [loading, setLoading] = useState(true);
+ const [loading,    setLoading]    = useState(true);
+  const [confirmDel, setConfirmDel] = useState(null); // { id, title }
   const [showForm,setShowForm]= useState(false);
   const [editing, setEditing] = useState(null);
   const [form,    setFormData]= useState({});
@@ -312,10 +291,13 @@ export default function ContentSection({ type }) {
     ]).then(([r, mr]) => {
       setItems(r.data);
       setMenus(mr.data);
-    }).catch(() => {}).finally(() => setLoading(false));
+      setLoading(false);
+    }).catch(() => setLoading(false));
   }, [api]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const openCreate = () => { setEditing(null); setFormData({}); setShowForm(true); };
   const openEdit   = item => { setEditing(item); setFormData({ ...item }); setShowForm(true); };
@@ -343,17 +325,16 @@ export default function ContentSection({ type }) {
     } finally { setSaving(false); }
   };
 
-  const handleDelete = async (id, title) => {
-    if (!window.confirm(`Delete "${title}"?`)) return;
+  const handleDelete = async () => {
     try {
-      await api.del(id);
+      await api.del(confirmDel.id);
       toast.success('Deleted');
       load();
     } catch { toast.error('Delete failed'); }
+    finally { setConfirmDel(null); }
   };
 
   const FormComponent = FORM_MAP[type];
-  const BASE = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
 
   const filtered = items.filter(it =>
     !search || (it.title || '').toLowerCase().includes(search.toLowerCase())
@@ -374,8 +355,7 @@ export default function ContentSection({ type }) {
     const actBtns = (
       <div style={{ display: 'flex', gap: 6 }}>
         {api.update && <button className="btn btn-ghost btn-xs" onClick={() => openEdit(it)}>✏️</button>}
-        <button className="btn btn-danger btn-xs" onClick={() => handleDelete(it.id, it.title)}>🗑</button>
-      </div>
+          <button className="btn btn-danger btn-xs" onClick={() => setConfirmDel({ id:it.id, title:it.title||'this item' })}>🗑</button>      </div>
     );
     switch (type) {
       case 'announcements': return <tr key={it.id}>
@@ -474,7 +454,16 @@ export default function ContentSection({ type }) {
             </table>
           </div>
         )}
-      </div>
+         </div>
+
+      <ConfirmDialog
+        open={!!confirmDel}
+        title="Delete Item"
+        message={`Permanently delete "${confirmDel?.title}"? This cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDel(null)}
+      />
     </div>
   );
 }
